@@ -1,41 +1,41 @@
-# 1. Penjelasan Diagram
+# 1. About the Diagram
 
-## Gambaran umum
+## Overview
 
-PT XYZ ingin menambahkan fitur pinjaman online di aplikasi mobile mereka. Di diagram saya melihat tiga service berbasis Spring, Service Worker, SOA, Core Banking System, OpenAPI 3.1, Kibana, dan Jenkins.
+PT XYZ wants to add an online loan feature to their mobile app. In the diagram I can see three Spring-based services, a Service Worker, SOA, a Core Banking System, OpenAPI 3.1, Kibana, and Jenkins.
 
-Tidak ada panah yang menghubungkan komponen-komponen itu, jadi urutan komunikasinya tidak bisa dipastikan dari gambar saja. Penjelasan di bawah saya buat berdasarkan fungsi umum masing-masing komponen.
+There are no arrows between them, so I can't tell the exact order of communication from the picture alone. My explanation is based on what each component is usually used for.
 
-## Komponen
+## Components
 
-| Komponen | Pemahaman saya |
+| Component | How I read it |
 |---|---|
-| Service Spring (kotak di kiri) | Tiga pasang logo Spring dan ikon panah melingkar. Saya membacanya sebagai service backend, misalnya microservice Spring Boot. Dari gambar belum jelas apakah ini tiga service berbeda atau tiga instance dari service yang sama. Ikon panah melingkarnya juga tidak diberi keterangan. |
-| Service Worker | Saya membacanya sebagai worker di backend untuk proses yang jalan di belakang, supaya nasabah tidak perlu menunggu proses yang lama. Istilah ini juga dipakai di web/PWA untuk hal yang berbeda, jadi perlu dikonfirmasi. |
-| SOA | Lapisan service yang menghubungkan antar sistem, sehingga satu aplikasi tidak perlu tahu detail internal aplikasi lain. |
-| Core Banking System | Sistem utama bank untuk data dan transaksi perbankan. |
-| OpenAPI 3.1 | Standar untuk mendokumentasikan API: endpoint, request, response, dan status code. |
-| Kibana | Untuk mencari dan memantau log, berguna saat menelusuri error. |
-| Jenkins | Untuk build, test, dan deploy secara otomatis. |
+| Spring services (box on the left) | Three pairs of the Spring logo and a circular-arrows icon. I read these as backend services, for example Spring Boot microservices. The picture doesn't show whether they are three different services or three instances of one, and the arrows icon has no label. |
+| Service Worker | A backend worker for tasks that run in the background, so the customer doesn't have to wait for long processes. The same term means something else in web apps (PWA), so I would confirm this. |
+| SOA | A service layer that connects systems, so one application doesn't need to know the internals of another. |
+| Core Banking System | The bank's main system for banking data and transactions. |
+| OpenAPI 3.1 | A standard for documenting APIs: endpoints, requests, responses, and status codes. |
+| Kibana | Used to search and monitor logs, which helps when tracing errors. |
+| Jenkins | Automates build, test, and deployment. |
 
-## Kalau diterapkan ke fitur pinjaman
+## Applying it to the loan feature
 
-Aplikasi mobile-nya sendiri tidak digambar di diagram, tapi disebut di soal. Menurut saya alurnya seperti ini:
+The mobile app isn't drawn in the diagram, but the case mentions it. This is the flow I would use:
 
-1. Nasabah mengisi form pengajuan di aplikasi.
-2. Aplikasi mengirim data lewat HTTPS ke API gateway.
-3. Gateway memeriksa login dan membatasi jumlah request, lalu meneruskannya ke API pengajuan pinjaman (service Spring).
-4. API memvalidasi data dan memastikan pengajuan yang sama belum pernah masuk.
-5. Data pengajuan disimpan bersama event "perlu diproses" dalam satu transaksi database.
-6. Event dikirim ke queue, lalu worker melanjutkan prosesnya, misalnya cek KYC, penilaian kredit, atau meneruskan ke Loan Origination System (LOS).
-7. Status pengajuan diperbarui, dan nasabah bisa mengeceknya lewat API status.
+1. The customer fills in the loan form in the app.
+2. The app sends the data to an API gateway over HTTPS.
+3. The gateway checks the login, limits the request rate, and forwards the request to the loan application API (a Spring service).
+4. The API validates the data and checks that the same application hasn't already been submitted.
+5. The application and a "needs processing" event are saved in one database transaction.
+6. The event goes to a queue, and a worker continues from there, for example KYC, credit assessment, or sending it to a Loan Origination System (LOS).
+7. The status is updated, and the customer can check it through a status API.
 
-Saya tidak berasumsi setiap pengajuan langsung masuk ke Core Banking. Bisa saja pengajuan diproses dulu di LOS, dan Core Banking baru dipakai saat pinjaman dibukukan atau dicairkan. Ini perlu dipastikan ke pemilik sistemnya.
+I don't assume every application goes straight to Core Banking. It may be processed in an LOS first, with Core Banking used later for booking or disbursement. I would confirm this with the system owner.
 
-## Hal yang perlu diperhatikan
+## Things to watch out for
 
-- Aplikasi mobile tidak boleh terhubung langsung ke Core Banking.
-- Nasabah bisa saja menekan Submit dua kali, jadi perlu idempotency key.
-- Kalau sistem lain sedang mati, pengajuan yang sudah tersimpan harus tetap ada dan diproses ulang.
-- Worker harus aman kalau menerima pesan yang sama dua kali.
-- Setiap request membawa correlation ID supaya gampang dilacak. Token dan data pribadi yang tidak perlu jangan sampai masuk log.
+- The mobile app should never connect directly to Core Banking.
+- A customer might tap Submit twice, so we need an idempotency key.
+- If another system is down, a saved application must be kept and processed again later.
+- The worker must handle the same message twice without problems.
+- Each request carries a correlation ID so it's easy to trace. Tokens and unnecessary personal data stay out of the logs.

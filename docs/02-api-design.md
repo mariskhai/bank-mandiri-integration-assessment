@@ -1,17 +1,17 @@
-# 2. Rancangan API: Pengajuan Pinjaman
+# 2. API Design: Loan Application
 
-Fitur yang saya pilih adalah pengajuan pinjaman. Nasabah mengirim pengajuan dari aplikasi, lalu bisa mengecek statusnya. Penilaian kredit, tanda tangan kontrak, dan pencairan tidak masuk cakupan API ini.
+I chose loan application submission. The customer sends an application from the app and can check its status later. Credit scoring, contract signing, and disbursement are not covered by this API.
 
-## Endpoint
+## Endpoints
 
-| Method | Endpoint | Fungsi |
+| Method | Endpoint | Purpose |
 |---|---|---|
-| `POST` | `/api/v1/loans/applications` | Mengirim pengajuan baru |
-| `GET` | `/api/v1/loans/applications/{applicationId}` | Mengecek status pengajuan |
+| `POST` | `/api/v1/loans/applications` | Submit a new application |
+| `GET` | `/api/v1/loans/applications/{applicationId}` | Check the status |
 
-Formatnya JSON lewat HTTPS, dengan bearer token. Metode autentikasi final mengikuti standar bank.
+JSON over HTTPS with a bearer token. The final authentication method should follow the bank's standard.
 
-## Contoh request
+## Sample request
 
 ```http
 POST /api/v1/loans/applications HTTP/1.1
@@ -27,7 +27,7 @@ X-Correlation-ID: 2d5f8a10-6f1c-4c87-a3f1-4b1e5c6d7e80
   "requestedAmount": 10000000,
   "currency": "IDR",
   "tenorMonths": 12,
-  "purpose": "Renovasi rumah",
+  "purpose": "Home renovation",
   "consent": {
     "termsVersion": "2026-01",
     "privacyNoticeVersion": "2026-01"
@@ -35,11 +35,11 @@ X-Correlation-ID: 2d5f8a10-6f1c-4c87-a3f1-4b1e5c6d7e80
 }
 ```
 
-`customerId` sengaja tidak saya masukkan. Identitas nasabah diambil dari token, supaya tidak bisa diubah dari sisi aplikasi. Bagian `consent` mencatat versi syarat dan kebijakan privasi yang disetujui.
+I left out `customerId` on purpose. The customer is identified from the token, so it can't be changed from the app side. `consent` records which version of the terms and privacy notice was accepted.
 
-## Contoh response
+## Sample response
 
-Saya pakai `202 Accepted` karena pengajuan baru diterima untuk diproses, belum disetujui.
+I use `202 Accepted` because the application is only accepted for processing, not approved yet.
 
 ```json
 {
@@ -52,18 +52,18 @@ Saya pakai `202 Accepted` karena pengajuan baru diterima untuk diproses, belum d
 }
 ```
 
-Status yang saya usulkan: `RECEIVED`, `PROCESSING`, `IN_REVIEW`, lalu `APPROVED` atau `REJECTED`. Ada juga `REQUIRES_ACTION` kalau nasabah perlu melengkapi data, dan `FAILED` untuk kegagalan yang tidak bisa dicoba lagi. Disetujui belum berarti dananya sudah cair.
+Proposed statuses: `RECEIVED`, `PROCESSING`, `IN_REVIEW`, then `APPROVED` or `REJECTED`. There is also `REQUIRES_ACTION` when the customer needs to add information, and `FAILED` for errors that can't be retried. Approved doesn't mean the money has been sent.
 
 ## Idempotency
 
-Contohnya, pengajuan sudah diterima server, tapi koneksi nasabah putus sebelum response sampai. Saat dicoba lagi, jangan sampai pengajuannya jadi dua.
+Say the server receives an application, but the customer's connection drops before the response arrives. When they retry, we shouldn't end up with two applications.
 
-- Aplikasi memakai key yang sama untuk percobaan ulang.
-- Key dan data yang sama: server mengembalikan hasil sebelumnya.
-- Key sama tapi data berbeda: server menolak dengan `409 Conflict`.
-- Di database dipasang unique constraint, untuk berjaga kalau dua request datang bersamaan.
+- The app reuses the same key when retrying.
+- Same key and same data: the server returns the earlier result.
+- Same key but different data: the server rejects it with `409 Conflict`.
+- A unique constraint in the database covers two requests arriving at once.
 
-## Error
+## Errors
 
 ```json
 {
@@ -78,38 +78,38 @@ Contohnya, pengajuan sudah diterima server, tapi koneksi nasabah putus sebelum r
 }
 ```
 
-| HTTP status | Kapan dipakai |
+| HTTP status | When it's used |
 |---|---|
-| `400` | JSON rusak, field wajib kosong, atau tipe data salah |
-| `401` | Token tidak ada, salah, atau kedaluwarsa |
-| `403` | Tidak punya hak akses |
-| `404` | Pengajuan tidak ditemukan |
-| `409` | Idempotency key dipakai untuk data berbeda, atau masih ada pengajuan aktif |
-| `422` | Format benar tapi melanggar aturan produk, misalnya tenor tidak tersedia |
-| `429` | Terlalu banyak request |
-| `500` | Error tak terduga di server |
-| `503` | Server belum bisa menerima dan menyimpan pengajuan |
+| `400` | Broken JSON, missing field, or wrong data type |
+| `401` | Token missing, invalid, or expired |
+| `403` | No permission |
+| `404` | Application not found |
+| `409` | Idempotency key reused with different data, or there is already an active application |
+| `422` | Valid format but breaks a product rule, such as an unavailable tenor |
+| `429` | Too many requests |
+| `500` | Unexpected server error |
+| `503` | The server can't accept and save the application right now |
 
-Kalau pengajuan sudah tersimpan tapi sistem lain sedang mati, response-nya tetap `202`, bukan `503`. Prosesnya dicoba ulang di belakang. Pesan error juga tidak boleh menampilkan stack trace atau detail internal.
+If the application is already saved but another system is down, the response is still `202`, not `503`, and processing is retried in the background. Error messages never show stack traces or internal details.
 
-## Validasi
+## Validation
 
-- Produk pinjaman harus aktif.
-- Nominal lebih dari nol dan sesuai limit produk.
-- Tenor harus termasuk yang disediakan produk.
-- Versi consent sesuai dengan yang ditampilkan ke nasabah.
-- Cek KYC, kredit, dan fraud dilakukan di backend, bukan percaya pada hasil dari aplikasi.
+- The loan product must be active.
+- The amount must be above zero and within the product limit.
+- The tenor must be one the product offers.
+- Consent versions must match what was shown to the customer.
+- KYC, credit, and fraud checks happen in the backend. We don't trust results sent by the app.
 
-## Proses di belakang
+## Background processing
 
-1. API memvalidasi request dan memeriksa idempotency key.
-2. Data pengajuan dan event outbox disimpan dalam satu transaksi.
-3. Publisher mengirim event ke message queue.
-4. Worker memanggil service terkait (KYC, penilaian kredit, atau LOS) lalu memperbarui status.
-5. Kalau gagal sementara, dicoba lagi dengan jeda. Yang terus gagal masuk dead-letter queue untuk diperiksa.
+1. The API validates the request and checks the idempotency key.
+2. The application and an outbox event are saved in one transaction.
+3. A publisher sends the event to a message queue.
+4. A worker calls the related services (KYC, credit assessment, or LOS) and updates the status.
+5. Temporary failures are retried with a delay. Messages that keep failing go to a dead-letter queue.
 
-Outbox dipakai supaya event tidak hilang kalau queue bermasalah tepat setelah data disimpan.
+The outbox makes sure the event isn't lost if the queue has a problem right after the data is saved.
 
-## Perlu dikonfirmasi
+## To confirm
 
-Sebelum implementasi, saya akan memastikan sistem mana pemilik data pengajuan, apakah ada LOS, kapan Core Banking dipakai, daftar produk dan limitnya, serta standar autentikasi dan keamanannya.
+Before building this, I would confirm which system owns the application data, whether there is an LOS, when Core Banking is used, the product list and limits, and the authentication and security standards.
