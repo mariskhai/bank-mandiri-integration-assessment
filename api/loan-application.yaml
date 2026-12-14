@@ -1,0 +1,299 @@
+openapi: 3.1.0
+info:
+  title: Loan Application API
+  version: 1.1.0
+  description: >
+    Proposed API for submitting and checking a personal-loan application. This
+    specification is prepared for the assessment and is not an official Bank Mandiri API.
+servers:
+  - url: https://api.example.com
+    description: Placeholder; replace with the approved environment URL.
+tags:
+  - name: Loan Applications
+    description: Submit and retrieve loan application status.
+paths:
+  /api/v1/loans/applications:
+    post:
+      tags: [Loan Applications]
+      summary: Submit a loan application
+      description: >
+        Creates an application record and queues it for processing. A 202 response
+        confirms durable acceptance only; it does not mean the loan is approved.
+        The authenticated customer identity is derived from the access token.
+      operationId: submitLoanApplication
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: >
+            Client-generated unique key for one logical submission. Reuse the same
+            key only when retrying the same request. The server scopes the key to
+            the authenticated customer and operation.
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 128
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          description: Client trace identifier. Server generates one if omitted.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanApplicationRequest'
+            example:
+              productCode: PERSONAL_LOAN
+              requestedAmount: 10000000
+              currency: IDR
+              tenorMonths: 12
+              purpose: Home renovation
+              consent:
+                termsVersion: '2026-01'
+                privacyNoticeVersion: '2026-01'
+      responses:
+        '202':
+          description: Application durably accepted and queued for processing.
+          headers:
+            Location:
+              description: Relative URL to retrieve the application status.
+              schema:
+                type: string
+                example: /api/v1/loans/applications/LN-2026-000123
+            Retry-After:
+              description: Suggested minimum polling interval in seconds.
+              schema:
+                type: integer
+                example: 5
+            X-Correlation-ID:
+              description: Correlation identifier for end-to-end tracing.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanApplicationResponse'
+              example:
+                applicationId: LN-2026-000123
+                status: RECEIVED
+                submittedAt: '2026-12-14T06:00:00Z'
+                statusUrl: /api/v1/loans/applications/LN-2026-000123
+                message: Loan application received and queued for processing.
+                correlationId: 2d5f8a10-6f1c-4c87-a3f1-4b1e5c6d7e80
+        '400':
+          description: Malformed JSON, missing required fields, or schema validation failure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Missing, expired, or invalid access token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Authenticated principal is not permitted to use this operation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: Idempotency key was reused with a different payload, or a conflicting active application exists.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: Request is structurally valid but violates a product or business rule.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Rate limit exceeded. Client may retry after the indicated interval.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: Unexpected internal error. Retry only with the same idempotency key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: Service cannot durably accept the application at this time.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/loans/applications/{applicationId}:
+    get:
+      tags: [Loan Applications]
+      summary: Retrieve loan application status
+      description: >
+        Returns the current status for an application owned by the authenticated
+        customer. The server must enforce object-level authorization.
+      operationId: getLoanApplicationStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 64
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '200':
+          description: Current application status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoanApplicationStatusResponse' }
+              example:
+                applicationId: LN-2026-000123
+                status: IN_REVIEW
+                lastUpdatedAt: '2026-12-14T06:10:00Z'
+                message: Application is being reviewed.
+                correlationId: 2d5f8a10-6f1c-4c87-a3f1-4b1e5c6d7e80
+        '401':
+          description: Missing, expired, or invalid access token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '403':
+          description: Caller is not authorized to access this application.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Application does not exist or is not visible to this customer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: Unexpected internal error.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LoanApplicationRequest:
+      type: object
+      additionalProperties: false
+      required: [productCode, requestedAmount, currency, tenorMonths, purpose, consent]
+      properties:
+        productCode:
+          type: string
+          minLength: 2
+          maxLength: 40
+          example: PERSONAL_LOAN
+        requestedAmount:
+          type: integer
+          minimum: 1
+          description: Requested principal amount as a whole number of IDR.
+          example: 10000000
+        currency:
+          type: string
+          const: IDR
+        tenorMonths:
+          type: integer
+          minimum: 1
+          maximum: 600
+          description: Product-specific allowed tenor is validated by the server.
+          example: 12
+        purpose:
+          type: string
+          minLength: 3
+          maxLength: 250
+          example: Home renovation
+        consent:
+          $ref: '#/components/schemas/ConsentEvidence'
+    ConsentEvidence:
+      type: object
+      additionalProperties: false
+      required: [termsVersion, privacyNoticeVersion]
+      properties:
+        termsVersion:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Version of terms explicitly accepted by the customer.
+        privacyNoticeVersion:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Version of privacy notice explicitly acknowledged by the customer.
+    LoanApplicationResponse:
+      type: object
+      additionalProperties: false
+      required: [applicationId, status, submittedAt, statusUrl, message, correlationId]
+      properties:
+        applicationId: { type: string, example: LN-2026-000123 }
+        status:
+          type: string
+          enum: [RECEIVED, PROCESSING, IN_REVIEW, APPROVED, REJECTED, REQUIRES_ACTION, FAILED]
+        submittedAt: { type: string, format: date-time }
+        statusUrl: { type: string, format: uri-reference }
+        message: { type: string }
+        correlationId: { type: string }
+    LoanApplicationStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [applicationId, status, lastUpdatedAt, message, correlationId]
+      properties:
+        applicationId: { type: string }
+        status:
+          type: string
+          enum: [RECEIVED, PROCESSING, IN_REVIEW, APPROVED, REJECTED, REQUIRES_ACTION, FAILED]
+        lastUpdatedAt: { type: string, format: date-time }
+        message: { type: string }
+        correlationId: { type: string }
+        nextAction:
+          type: string
+          description: Optional customer action required, without exposing internal processing details.
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, correlationId]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [field, issue]
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+            correlationId: { type: string }
