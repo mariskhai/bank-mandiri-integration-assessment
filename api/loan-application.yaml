@@ -54,7 +54,7 @@ paths:
               requestedAmount: 10000000
               currency: IDR
               tenorMonths: 12
-              purpose: Home renovation
+              purpose: Renovasi rumah
               consent:
                 termsVersion: '2026-01'
                 privacyNoticeVersion: '2026-01'
