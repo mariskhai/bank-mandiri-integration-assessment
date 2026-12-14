@@ -1,16 +1,16 @@
-# Test Integration Analyst
+# Integration Analyst Test
 
-Repo ini berisi jawaban saya untuk test Integration Analyst.
+This repo has my answers for the Integration Analyst test.
 
-## Isi repo
+## What's inside
 
-- `docs/01-system-architecture-analysis.md`: penjelasan diagram di soal (nomor 1)
-- `docs/02-api-design.md`: rancangan API pengajuan pinjaman (nomor 2)
-- `api/loan-application.yaml`: spesifikasi API dalam format OpenAPI 3.1
-- `diagrams/loan-integration-architecture.png`: usulan alur integrasinya
+- `docs/01-system-architecture-analysis.md`: my explanation of the diagram (question 1)
+- `docs/02-api-design.md`: API design for submitting a loan application (question 2)
+- `api/loan-application.yaml`: the API spec in OpenAPI 3.1
+- `diagrams/loan-integration-architecture.png`: the integration flow I propose
 
-File YAML bisa dibuka di [Swagger Editor](https://editor.swagger.io/).
+You can open the YAML file in [Swagger Editor](https://editor.swagger.io/).
 
-## Catatan
+## Note
 
-Diagram di soal tidak punya panah atau keterangan protokol, jadi alur yang saya gambar adalah usulan saya. Endpoint dan contoh datanya juga hanya contoh untuk test ini, bukan API Bank Mandiri yang sebenarnya.
+The diagram in the test has no arrows or protocols, so the flow I drew is my own proposal. The endpoints and sample data are only examples for this test, not real Bank Mandiri APIs.
